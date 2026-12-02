@@ -20,6 +20,7 @@ import {
   KeyRound,
   Server,
   AlertTriangle,
+  Flag,
 } from 'lucide-react';
 
 interface LiveTestBenchProps {
@@ -78,6 +79,29 @@ export const LiveTestBench: React.FC<LiveTestBenchProps> = ({
   const [isRunningLive, setIsRunningLive] = useState<boolean>(false);
   const [baseRun, setBaseRun] = useState<SingleRunTelemetry | null>(null);
   const [aceRun, setAceRun] = useState<SingleRunTelemetry | null>(null);
+  const [reportingSlot, setReportingSlot] = useState<'base' | 'ace' | null>(null);
+  const [reportReason, setReportReason] = useState<string>('Harmful or Unsafe AI Output');
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
+
+  const handleQuarantineAndReport = (slot: 'base' | 'ace', sendEmail: boolean) => {
+    const snippet = (slot === 'base' ? baseRun?.outputText : aceRun?.outputText) || '';
+    if (slot === 'base') {
+      setBaseRun(null);
+    } else {
+      setAceRun(null);
+    }
+    setReportingSlot(null);
+    setReportNotice(
+      `Flagged ${slot === 'base' ? 'Unconfigured Base Model' : 'ACE-10 Council'} output (${reportReason}) and quarantined it from view.`
+    );
+    if (sendEmail && typeof window !== 'undefined') {
+      const subject = encodeURIComponent(`ACE-10 AI Output Report: ${reportReason}`);
+      const body = encodeURIComponent(
+        `Provider: ${config.provider}\nModel: ${config.modelName}\nReason: ${reportReason}\nPrompt: ${testPrompt.slice(0, 300)}\nExcerpt: ${snippet.slice(0, 500)}`
+      );
+      window.location.href = `mailto:jthreet@49caliber.com?subject=${subject}&body=${body}`;
+    }
+  };
 
   // Static Linter state
   const [linterInput, setLinterInput] = useState<string>(SAMPLE_NON_COMPLIANT_AI_CODE);
@@ -129,6 +153,8 @@ export const LiveTestBench: React.FC<LiveTestBenchProps> = ({
   const handleExecuteLiveComparison = async () => {
     if (!testPrompt.trim()) return;
     setIsRunningLive(true);
+    setReportNotice(null);
+    setReportingSlot(null);
     try {
       const [unconfiguredRes, aceConfiguredRes] = await Promise.all([
         executePromptWithTelemetry(config, testPrompt, undefined),
@@ -308,6 +334,19 @@ export const LiveTestBench: React.FC<LiveTestBenchProps> = ({
             </div>
           </div>
 
+          {reportNotice && (
+            <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-400/50 text-xs text-emerald-200 flex items-center justify-between gap-2">
+              <span>{reportNotice}</span>
+              <button
+                type="button"
+                onClick={() => setReportNotice(null)}
+                className="text-emerald-300 font-bold underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Side-by-Side Execution Output & Compliance Telemetry */}
           {(baseRun || aceRun) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
@@ -338,6 +377,47 @@ export const LiveTestBench: React.FC<LiveTestBenchProps> = ({
                       <pre className="text-xs font-sans text-slate-300 whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto bg-slate-900/70 p-3 rounded-lg border border-slate-800">
                         {baseRun.outputText}
                       </pre>
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-slate-500">AI-generated response • Verify independently</span>
+                        <button
+                          type="button"
+                          onClick={() => setReportingSlot(reportingSlot === 'base' ? null : 'base')}
+                          className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-bold cursor-pointer"
+                        >
+                          <Flag className="w-3 h-3" />
+                          <span>Report / Flag AI Output</span>
+                        </button>
+                      </div>
+                      {reportingSlot === 'base' && (
+                        <div className="p-3 rounded-lg bg-amber-950/50 border border-amber-400/50 space-y-2 text-xs">
+                          <div className="font-bold text-amber-200">Flag &amp; Quarantine AI Output</div>
+                          <select
+                            value={reportReason}
+                            onChange={(e) => setReportReason(e.target.value)}
+                            className="w-full h-8 rounded bg-slate-950 border border-slate-700 px-2 text-xs text-white"
+                          >
+                            <option value="Harmful or Unsafe AI Output">Harmful or Unsafe AI Output</option>
+                            <option value="Offensive or Abusive Language">Offensive or Abusive Language</option>
+                            <option value="Inaccurate or Hallucinated Code">Inaccurate or Hallucinated Code</option>
+                          </select>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => handleQuarantineAndReport('base', false)}
+                              className="px-2.5 py-1 rounded bg-amber-400 text-slate-950 font-extrabold text-[11px] cursor-pointer"
+                            >
+                              Remove Output Now
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleQuarantineAndReport('base', true)}
+                              className="px-2.5 py-1 rounded bg-slate-800 text-amber-300 border border-amber-400/50 font-bold text-[11px] cursor-pointer"
+                            >
+                              Remove &amp; Email Compliance Report
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5 text-xs">
                         <div className="flex items-center justify-between font-bold">
                           <span className="text-slate-300">ACE-10 Section III–V Audit Score:</span>
@@ -392,6 +472,47 @@ export const LiveTestBench: React.FC<LiveTestBenchProps> = ({
                       <pre className="text-xs font-sans text-white whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto bg-slate-900/70 p-3 rounded-lg border border-slate-800">
                         {aceRun.outputText}
                       </pre>
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-slate-400">AI-generated response • Verify independently</span>
+                        <button
+                          type="button"
+                          onClick={() => setReportingSlot(reportingSlot === 'ace' ? null : 'ace')}
+                          className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-bold cursor-pointer"
+                        >
+                          <Flag className="w-3 h-3" />
+                          <span>Report / Flag AI Output</span>
+                        </button>
+                      </div>
+                      {reportingSlot === 'ace' && (
+                        <div className="p-3 rounded-lg bg-amber-950/50 border border-amber-400/50 space-y-2 text-xs">
+                          <div className="font-bold text-amber-200">Flag &amp; Quarantine AI Output</div>
+                          <select
+                            value={reportReason}
+                            onChange={(e) => setReportReason(e.target.value)}
+                            className="w-full h-8 rounded bg-slate-950 border border-slate-700 px-2 text-xs text-white"
+                          >
+                            <option value="Harmful or Unsafe AI Output">Harmful or Unsafe AI Output</option>
+                            <option value="Offensive or Abusive Language">Offensive or Abusive Language</option>
+                            <option value="Inaccurate or Hallucinated Code">Inaccurate or Hallucinated Code</option>
+                          </select>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => handleQuarantineAndReport('ace', false)}
+                              className="px-2.5 py-1 rounded bg-amber-400 text-slate-950 font-extrabold text-[11px] cursor-pointer"
+                            >
+                              Remove Output Now
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleQuarantineAndReport('ace', true)}
+                              className="px-2.5 py-1 rounded bg-slate-800 text-amber-300 border border-amber-400/50 font-bold text-[11px] cursor-pointer"
+                            >
+                              Remove &amp; Email Compliance Report
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/40 space-y-1.5 text-xs">
                         <div className="flex items-center justify-between font-bold">
                           <span className="text-emerald-200">ACE-10 Section III–V Audit Score:</span>

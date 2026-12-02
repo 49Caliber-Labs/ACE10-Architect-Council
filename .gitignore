@@ -4,3 +4,7 @@ dist
 *.local
 *.tmp.*
 GEMINI.ci.md
+releases/
+release-assets/
+*.jks
+*.keystore

@@ -21,6 +21,9 @@
     "lint": "node bin/ace10.mjs --audit src/App.tsx && node bin/ace10.mjs --audit src/utils/councilCompiler.ts && node bin/ace10.mjs --audit src/utils/complianceAuditor.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "lucide-react": "^0.546.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
